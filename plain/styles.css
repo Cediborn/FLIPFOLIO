@@ -1226,16 +1226,18 @@ p {
   transition: transform 0.7s var(--ease);
 }
 
-.bento-media svg.bento-mock {
+.mock-shot,
+.mock-shot picture {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.7s var(--ease);
 }
 
-.bento-card:hover .bento-media svg.bento-mock {
-  transform: scale(1.035);
+.mock-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 
 .bento-card:hover .bento-media img {

@@ -105,6 +105,13 @@ export const projects = [
     liveUrl: 'https://getlabour.org',
     githubUrl: null,
     visual: 'loader',
+    image: {
+      src: 'getlabour.png',
+      webp: 'getlabour.webp',
+      width: 1280,
+      height: 585,
+      alt: 'The Get Labour loading screen: the GLCL ship\u2019s-wheel crest on a pale field of port and construction doodles',
+    },
   },
   {
     id: 'atlas',
