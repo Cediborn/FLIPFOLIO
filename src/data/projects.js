@@ -95,6 +95,18 @@ export const projects = [
     },
   },
   {
+    id: 'getlabour',
+    name: 'Get Labour',
+    status: 'Live',
+    category: 'web',
+    summary:
+      'The live website for Get Labour Company Limited, a labour supply company in Tema serving Ghana\u2019s ports and industrial sites. Shipping lines, terminals and depots use it to request vetted operators, foremen and general labourers; workers use it to register. Real client work, built around two clear actions rather than a brochure.',
+    tags: ['Client work', 'Business website', 'Tema, Ghana'],
+    liveUrl: 'https://getlabour.org',
+    githubUrl: null,
+    visual: 'loader',
+  },
+  {
     id: 'atlas',
     name: 'Atlas',
     status: 'Experiment',

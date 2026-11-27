@@ -106,6 +106,44 @@ const visuals = {
       </text>
     </svg>
   ),
+  loader: (
+    <svg viewBox="0 0 320 180" role="img" aria-label="Get Labour loading screen: brand mark on a navy field">
+      <rect width="320" height="180" fill="#1B2245" />
+      <g opacity="0.5" stroke="#2C3663" strokeWidth="1">
+        <path d="M0 45h320M0 135h320M80 0v180M240 0v180" />
+      </g>
+      <circle cx="160" cy="82" r="30" fill="none" stroke="#2C3663" strokeWidth="4" />
+      <path
+        d="M160 52a30 30 0 0 1 24 48"
+        fill="none"
+        stroke="#E8A317"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <text
+        x="160"
+        y="88"
+        fill="#E8A317"
+        fontFamily="monospace"
+        fontSize="18"
+        fontWeight="bold"
+        textAnchor="middle"
+      >
+        GL
+      </text>
+      <text
+        x="160"
+        y="140"
+        fill="#8A93BC"
+        fontFamily="monospace"
+        fontSize="11"
+        letterSpacing="3"
+        textAnchor="middle"
+      >
+        LABOUR SOLUTIONS
+      </text>
+    </svg>
+  ),
   council: (
     <svg viewBox="0 0 320 180" role="img" aria-label="Multiple perspectives around one question">
       <rect width="320" height="180" fill="#101013" />
