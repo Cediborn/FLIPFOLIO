@@ -361,6 +361,403 @@
   }
 
   /* -------------------------------------------------------
+     Projects: 3D cylinder carousel + expanding dialog
+     ------------------------------------------------------- */
+  const cylinder = doc.querySelector("[data-cyl]");
+  const cylModal = doc.getElementById("project-dialog");
+
+  if (cylinder && cylModal) {
+    const section = cylinder.closest("section");
+    const scene = cylinder.querySelector(".cyl-scene");
+    const stage = cylinder.querySelector(".cyl-stage");
+    const ring = cylinder.querySelector(".cyl-ring");
+    const cards = Array.from(ring.querySelectorAll(".cyl-card"));
+    const countEl = cylinder.querySelector("[data-cyl-count]");
+    const titleEl = cylinder.querySelector("[data-cyl-title]");
+    const panel = cylModal.querySelector(".cyl-panel");
+    const content = cylModal.querySelector(".cyl-panel-content");
+    const closeButton = cylModal.querySelector(".cyl-close");
+    const total = cards.length;
+    const step = 360 / total;
+    const easeOut = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+    const mod = (value, m) => ((value % m) + m) % m;
+    const wrapDeg = (deg) => mod(deg + 180, 360) - 180;
+    const pad = (value) => String(value).padStart(2, "0");
+
+    let radius = 0;
+    let cardWidth = 0;
+    let angle = 0; // current ring rotation (deg)
+    let target = 0; // where the spring is heading
+    let index = 0;
+    let frontIndex = -1;
+    let frame = 0;
+    let lastTime = 0;
+    let drag = null;
+    let suppressClick = false;
+    let hoverCard = -1;
+    let lift = 0;
+    let wheelAcc = 0;
+    let wheelLock = 0;
+    let openIndex = -1;
+    let animating = false;
+    let background = [];
+
+    cards.forEach((card, i) => {
+      const heading = card.querySelector("h3");
+      const title = heading ? heading.textContent.trim() : `Project ${i + 1}`;
+      card.dataset.title = title;
+      card.setAttribute("aria-label", `${title}, open project details`);
+      // The face is a preview: its links work inside the dialog instead.
+      card.querySelectorAll("a").forEach((link) => {
+        link.setAttribute("tabindex", "-1");
+        link.setAttribute("aria-hidden", "true");
+      });
+    });
+
+    function setFront(i) {
+      if (frontIndex >= 0) cards[frontIndex].classList.remove("is-front");
+      frontIndex = i;
+      cards[i].classList.add("is-front");
+      if (countEl) countEl.textContent = `${pad(i + 1)} / ${pad(total)}`;
+      if (titleEl) titleEl.textContent = cards[i].dataset.title;
+    }
+
+    function render() {
+      ring.style.transform = `translateZ(${-radius}px) rotateY(${angle.toFixed(3)}deg)`;
+      let nearest = 0;
+      let best = Infinity;
+      cards.forEach((card, i) => {
+        const rel = Math.abs(wrapDeg(i * step + angle));
+        if (rel < best) {
+          best = rel;
+          nearest = i;
+        }
+        const z = radius + (i === hoverCard ? lift : 0);
+        card.style.transform = `rotateY(${i * step}deg) translateZ(${z.toFixed(2)}px)`;
+        card.style.setProperty("--shade", (Math.min(rel / 150, 1) * 0.7).toFixed(3));
+        // cards turned away fade out so their mirrored faces stay quiet
+        card.style.opacity = rel > 95 ? Math.max(0.25, 1 - (rel - 95) / 110).toFixed(3) : "";
+        card.style.pointerEvents = rel > 100 ? "none" : "";
+      });
+      if (nearest !== frontIndex) setFront(nearest);
+    }
+
+    function tick(now) {
+      const dt = Math.min(now - (lastTime || now), 64);
+      lastTime = now;
+      const k = reduceMotion.matches ? 1 : 1 - Math.exp(-dt / 115);
+      const liftTarget = hoverCard >= 0 && !drag ? 22 : 0;
+      if (!drag) angle += (target - angle) * k;
+      lift += (liftTarget - lift) * k;
+      render();
+
+      const settled =
+        !drag && Math.abs(target - angle) < 0.02 && Math.abs(liftTarget - lift) < 0.05;
+      if (settled) {
+        angle = target;
+        lift = liftTarget;
+        render();
+        frame = 0;
+        lastTime = 0;
+        return;
+      }
+      frame = window.requestAnimationFrame(tick);
+    }
+
+    function kick() {
+      if (!frame) frame = window.requestAnimationFrame(tick);
+    }
+
+    function goTo(i) {
+      index = mod(i, total);
+      // shortest way round, so 05 -> 01 rotates one step, not four
+      target += wrapDeg(-index * step - target);
+      kick();
+    }
+
+    function measure() {
+      cardWidth = ring.offsetWidth;
+      radius = Math.round((cardWidth / 2 / Math.tan(Math.PI / total)) * 1.16 + 12);
+      render();
+    }
+
+    /* --- drag / swipe with inertia --- */
+    stage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || openIndex >= 0) return;
+      drag = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        start: angle,
+        moved: false,
+        lastX: event.clientX,
+        lastT: event.timeStamp,
+        v: 0,
+      };
+    });
+
+    stage.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+
+      if (!drag.moved) {
+        if (Math.abs(dx) < 6) return;
+        // a mostly vertical gesture is a page scroll, not a spin
+        if (Math.abs(event.clientY - drag.y) > Math.abs(dx)) {
+          drag = null;
+          return;
+        }
+        drag.moved = true;
+        drag.start = angle;
+        drag.x = event.clientX;
+        target = angle;
+        stage.setPointerCapture(event.pointerId);
+        stage.classList.add("is-dragging");
+        kick();
+      }
+
+      angle = drag.start + (event.clientX - drag.x) * (step / (cardWidth * 1.1));
+      const dt = event.timeStamp - drag.lastT;
+      if (dt > 0) drag.v = 0.75 * ((event.clientX - drag.lastX) / dt) + 0.25 * drag.v;
+      drag.lastX = event.clientX;
+      drag.lastT = event.timeStamp;
+    });
+
+    function endDrag(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (drag.moved) {
+        // glide on the release velocity, then settle on the nearest card
+        const glide = drag.v * 240 * (step / (cardWidth * 1.1));
+        const projected = angle + glide;
+        target = Math.round(projected / step) * step;
+        index = mod(Math.round(-target / step), total);
+        stage.classList.remove("is-dragging");
+        suppressClick = true;
+        window.setTimeout(() => {
+          suppressClick = false;
+        }, 0);
+      }
+      drag = null;
+      kick();
+    }
+
+    stage.addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointercancel", endDrag);
+
+    // trackpad horizontal swipes; vertical wheel still scrolls the page
+    stage.addEventListener(
+      "wheel",
+      (event) => {
+        if (openIndex >= 0 || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+        event.preventDefault();
+        if (event.timeStamp < wheelLock) return;
+        wheelAcc += event.deltaX;
+        if (Math.abs(wheelAcc) > 40) {
+          goTo(index + Math.sign(wheelAcc));
+          wheelAcc = 0;
+          wheelLock = event.timeStamp + 380;
+        }
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight") goTo(index + 1);
+      else if (event.key === "ArrowLeft") goTo(index - 1);
+      else if (event.key === "Home") goTo(0);
+      else if (event.key === "End") goTo(total - 1);
+      else if (event.key === "Enter" || event.key === " ") openProject(frontIndex);
+      else return;
+      event.preventDefault();
+    });
+
+    cylinder.querySelector("[data-cyl-prev]").addEventListener("click", () => goTo(index - 1));
+    cylinder.querySelector("[data-cyl-next]").addEventListener("click", () => goTo(index + 1));
+
+    ring.addEventListener("click", (event) => {
+      if (suppressClick) return;
+      const card = event.target.closest(".cyl-card");
+      if (card) openProject(cards.indexOf(card));
+    });
+
+    /* --- hover: specular follows the pointer, front card lifts --- */
+    cards.forEach((card, i) => {
+      card.addEventListener("pointermove", (event) => {
+        if (event.pointerType !== "mouse" || drag) return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+        card.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+        const next = i === frontIndex ? i : -1;
+        if (next !== hoverCard) {
+          hoverCard = next;
+          kick();
+        }
+      });
+      card.addEventListener("pointerleave", () => {
+        if (hoverCard !== i) return;
+        hoverCard = -1;
+        kick();
+      });
+    });
+
+    /* --- expand: FLIP from the card's projected box into the dialog --- */
+    function flipFrom(from, to, card, rel) {
+      // getBoundingClientRect is the projected box: height carries the
+      // perspective scale, width is also foreshortened by the rotation,
+      // which rotateY() below reproduces, so rebuild width from height.
+      const scale = from.height / card.offsetHeight;
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      const sx = (card.offsetWidth * scale) / to.width;
+      const sy = from.height / to.height;
+      return `translate(${dx}px, ${dy}px) perspective(1200px) rotateY(${rel}deg) scale(${sx}, ${sy})`;
+    }
+
+    function setBackgroundInert(on) {
+      if (on) {
+        background = Array.from(doc.body.children).filter(
+          (el) => el !== cylModal && el.tagName !== "SCRIPT"
+        );
+      }
+      background.forEach((el) => {
+        el.inert = on;
+      });
+    }
+
+    function openProject(i) {
+      if (i < 0 || openIndex >= 0 || animating) return;
+      const card = cards[i];
+      const from = card.getBoundingClientRect();
+      const rel = wrapDeg(i * step + angle);
+      openIndex = i;
+      goTo(i); // turns behind the dialog, so closing lands on the front slot
+
+      const detail = card.cloneNode(true);
+      detail.className = card.classList.contains("bento-balancio") ? "cyl-detail is-balancio" : "cyl-detail";
+      detail.removeAttribute("style");
+      detail.removeAttribute("aria-label");
+      detail.removeAttribute("data-title");
+      detail.querySelectorAll("a").forEach((link) => {
+        link.removeAttribute("tabindex");
+        link.removeAttribute("aria-hidden");
+      });
+      const heading = detail.querySelector("h3");
+      if (heading) heading.id = "project-dialog-title";
+      content.replaceChildren(detail);
+      content.scrollTop = 0;
+
+      const gutter = window.innerWidth - root.clientWidth;
+      setBackgroundInert(true);
+      doc.body.classList.add("is-locked");
+      if (gutter > 0) doc.body.style.paddingRight = `${gutter}px`;
+      cylModal.hidden = false;
+      void cylModal.offsetWidth;
+      cylModal.classList.add("is-open");
+      section.classList.add("is-expanded");
+      closeButton.focus({ preventScroll: true });
+
+      if (reduceMotion.matches) {
+        card.classList.add("is-lifted");
+        return;
+      }
+
+      animating = true;
+      const to = panel.getBoundingClientRect();
+      const lifted = window.setTimeout(() => card.classList.add("is-lifted"), 90);
+      const flight = panel.animate(
+        [
+          { transform: flipFrom(from, to, card, rel), opacity: 0, offset: 0 },
+          { opacity: 1, offset: 0.18 },
+          { transform: "none", opacity: 1, offset: 1 },
+        ],
+        { duration: 700, easing: easeOut }
+      );
+      content.animate(
+        [
+          { opacity: 0, transform: "translateY(16px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 440, delay: 250, easing: easeOut, fill: "backwards" }
+      );
+      const done = () => {
+        animating = false;
+      };
+      flight.onfinish = done;
+      flight.oncancel = () => {
+        window.clearTimeout(lifted);
+        done();
+      };
+    }
+
+    function closeProject() {
+      if (openIndex < 0 || animating) return;
+      const card = cards[openIndex];
+
+      const finish = () => {
+        cylModal.hidden = true;
+        panel.getAnimations().forEach((anim) => anim.cancel());
+        content.getAnimations().forEach((anim) => anim.cancel());
+        content.replaceChildren();
+        card.classList.remove("is-lifted");
+        setBackgroundInert(false);
+        doc.body.classList.remove("is-locked");
+        doc.body.style.paddingRight = "";
+        openIndex = -1;
+        animating = false;
+        stage.focus({ preventScroll: true });
+      };
+
+      cylModal.classList.remove("is-open");
+
+      if (reduceMotion.matches) {
+        section.classList.remove("is-expanded");
+        angle = target;
+        render();
+        finish();
+        return;
+      }
+
+      // Land where the card will be once the carousel has come forward:
+      // measure with the recede switched off, then let it transition back.
+      angle = target;
+      render();
+      scene.style.transition = "none";
+      section.classList.remove("is-expanded");
+      const landing = card.getBoundingClientRect();
+      section.classList.add("is-expanded");
+      void scene.offsetWidth;
+      scene.style.transition = "";
+      section.classList.remove("is-expanded");
+
+      animating = true;
+      const from = panel.getBoundingClientRect();
+      content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" });
+      window.setTimeout(() => card.classList.remove("is-lifted"), 330);
+      const flight = panel.animate(
+        [
+          { transform: "none", opacity: 1, offset: 0 },
+          { opacity: 1, offset: 0.62 },
+          { transform: flipFrom(landing, from, card, 0), opacity: 0, offset: 1 },
+        ],
+        { duration: 560, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }
+      );
+      flight.onfinish = finish;
+      flight.oncancel = finish;
+    }
+
+    cylModal.addEventListener("click", (event) => {
+      if (event.target.closest("[data-cyl-close]")) closeProject();
+    });
+
+    doc.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && openIndex >= 0) closeProject();
+    });
+
+    window.addEventListener("resize", measure);
+    measure();
+  }
+
+  /* -------------------------------------------------------
      Single scroll loop
      ------------------------------------------------------- */
   let scrollFrame = 0;
