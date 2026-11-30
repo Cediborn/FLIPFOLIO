@@ -571,9 +571,6 @@
       event.preventDefault();
     });
 
-    cylinder.querySelector("[data-cyl-prev]").addEventListener("click", () => goTo(index - 1));
-    cylinder.querySelector("[data-cyl-next]").addEventListener("click", () => goTo(index + 1));
-
     ring.addEventListener("click", (event) => {
       if (suppressClick) return;
       const card = event.target.closest(".cyl-card");

@@ -1457,8 +1457,8 @@ p {
    (rotateY + translateZ); everything visual lives here.
    ========================================================= */
 .cyl {
-  --cw: clamp(250px, 29vw, 360px);
-  --ch: calc(var(--cw) * 0.84);
+  --cw: clamp(280px, 36vw, 470px);
+  --ch: calc(var(--cw) * 0.74);
   --glass-edge: rgba(255, 255, 255, 0.16);
   margin-top: 30px;
 }
@@ -1491,7 +1491,7 @@ p {
   position: relative;
   display: grid;
   place-items: center;
-  height: calc(var(--ch) + 90px);
+  height: calc(var(--ch) + 130px);
   perspective: 1150px;
   perspective-origin: 50% 30%;
   touch-action: pan-y;
@@ -1657,7 +1657,6 @@ p {
 }
 
 /* --- controls (real glass: flat elements, so backdrop-filter is safe) --- */
-.cyl-btn,
 .cyl-status,
 .cyl-close {
   border: 1px solid var(--glass-edge);
@@ -1678,7 +1677,6 @@ p {
   margin-top: 4px;
 }
 
-.cyl-btn,
 .cyl-close {
   display: grid;
   place-items: center;
@@ -1692,25 +1690,21 @@ p {
     border-color 0.25s var(--ease);
 }
 
-.cyl-btn .icon,
 .cyl-close .icon {
   width: 18px;
   height: 18px;
 }
 
-.cyl-btn:hover,
 .cyl-close:hover {
   border-color: rgba(232, 163, 23, 0.45);
   background: rgba(232, 163, 23, 0.12);
   transform: scale(1.08);
 }
 
-.cyl-btn:active,
 .cyl-close:active {
   transform: scale(0.94);
 }
 
-.cyl-btn:focus-visible,
 .cyl-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -1866,8 +1860,8 @@ p {
 
 @media (max-width: 560px) {
   .cyl {
-    --cw: min(72vw, 290px);
-    --ch: calc(var(--cw) * 0.94);
+    --cw: min(80vw, 340px);
+    --ch: calc(var(--cw) * 0.86);
   }
 
   .cyl-stage {
@@ -1889,7 +1883,6 @@ p {
 
 @media (prefers-reduced-transparency: reduce) {
   .cyl-panel,
-  .cyl-btn,
   .cyl-status,
   .cyl-close {
     -webkit-backdrop-filter: none;
