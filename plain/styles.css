@@ -1452,15 +1452,18 @@ p {
 }
 
 /* =========================================================
-   Projects: 3D glass cylinder
-   The ring and each card are positioned from script.js
-   (rotateY + translateZ); everything visual lives here.
+   Projects: curved drag slider
+   A flat strip that loops forever, seen through two curved
+   masks so it reads as the inside of a cylinder. Card
+   positions and the drag cursor are driven from script.js.
    ========================================================= */
 .cyl {
-  --cw: clamp(280px, 36vw, 470px);
-  --ch: calc(var(--cw) * 0.74);
+  --cw: calc(100vw / 3);
+  --ch: clamp(400px, calc(var(--cw) * 1.14), 640px);
+  --gap: 12px;
+  --curve: clamp(34px, 6vw, 92px);
   --glass-edge: rgba(255, 255, 255, 0.16);
-  margin-top: 30px;
+  margin-top: 34px;
 }
 
 .cyl-scene {
@@ -1470,30 +1473,28 @@ p {
     opacity 0.6s var(--ease);
 }
 
-/* The receded, blurred carousel behind an open project. */
+/* The receded, blurred slider behind an open project. */
 .section-projects.is-expanded .cyl-scene {
   filter: blur(8px) saturate(0.85);
-  transform: scale(0.88) translateY(-10px);
-  opacity: 0.72;
+  transform: scale(0.92);
+  opacity: 0.7;
 }
 
-.cyl-controls,
 .cyl-hint {
   transition: filter 0.6s var(--ease), opacity 0.6s var(--ease);
 }
 
-.section-projects.is-expanded :is(.cyl-controls, .cyl-hint) {
+.section-projects.is-expanded .cyl-hint {
   filter: blur(6px);
   opacity: 0.4;
 }
 
 .cyl-stage {
   position: relative;
-  display: grid;
-  place-items: center;
-  height: calc(var(--ch) + 130px);
-  perspective: 1150px;
-  perspective-origin: 50% 30%;
+  width: 100vw;
+  height: var(--ch);
+  margin-inline: calc(50% - 50vw);
+  overflow: hidden;
   touch-action: pan-y;
   cursor: grab;
   user-select: none;
@@ -1505,109 +1506,61 @@ p {
   cursor: grabbing;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .cyl-stage,
+  .cyl-stage .cyl-card {
+    cursor: none;
+  }
+}
+
 .cyl-stage:focus-visible .cyl-card.is-front {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: -4px;
 }
 
-/* warm key light behind the ring + contact shadow on the floor */
-.cyl-stage::before,
-.cyl-stage::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.cyl-stage::before {
-  top: 4%;
-  width: min(90%, 900px);
-  height: 80%;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(232, 163, 23, 0.13), transparent 70%);
-  filter: blur(10px);
-}
-
-.cyl-stage::after {
-  bottom: 18px;
-  width: min(80%, 760px);
-  height: 46px;
-  border-radius: 50%;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.65), transparent 72%);
-}
-
-.cyl-ring {
-  position: relative;
-  width: var(--cw);
-  height: var(--ch);
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/* --- glass card face --- */
-.cyl .cyl-card {
+.cyl-track {
   position: absolute;
   inset: 0;
+}
+
+/* --- card --- */
+.cyl .cyl-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--cw) - var(--gap));
+  height: 100%;
+  margin-left: calc(var(--gap) / 2);
+  overflow: hidden;
   border: 1px solid var(--glass-edge);
-  border-radius: 22px;
-  background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.025) 38%, rgba(255, 255, 255, 0.05)),
-    #161619;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 34px 70px -28px rgba(0, 0, 0, 0.75);
+  border-radius: 14px;
+  background: #161619;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   cursor: pointer;
-  transition: border-color 0.35s var(--ease), box-shadow 0.35s var(--ease);
+  will-change: transform;
+  transition: border-color 0.35s var(--ease);
 }
 
 .cyl .cyl-card.bento-balancio {
   background:
-    radial-gradient(120% 90% at 100% 0%, rgba(232, 163, 23, 0.16), transparent 58%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 40%),
+    radial-gradient(90% 60% at 80% 30%, rgba(232, 163, 23, 0.28), transparent 70%),
+    radial-gradient(70% 50% at 10% 80%, rgba(108, 191, 138, 0.12), transparent 70%),
     #161619;
 }
 
-/* depth shade (set per frame) and the moving specular sheen */
-.cyl-card::before,
-.cyl-card::after {
+.cyl .cyl-card:hover {
+  border-color: rgba(232, 163, 23, 0.45);
+}
+
+/* distance shade, set per frame */
+.cyl-card::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 3;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.cyl-card::before {
   background: #050506;
   opacity: var(--shade, 0);
-}
-
-.cyl-card::after {
-  background:
-    radial-gradient(70% 55% at var(--mx, 30%) var(--my, 0%), rgba(255, 255, 255, 0.16), transparent 60%),
-    linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.07) 50%, transparent 60%);
-  background-size: 100% 100%, 250% 100%;
-  background-position: 0 0, var(--sweep, 100%) 0;
-  opacity: 0.8;
-  transition: background-position 0.9s var(--ease);
-}
-
-.cyl-card.is-front {
-  border-color: rgba(232, 163, 23, 0.38);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 1px rgba(232, 163, 23, 0.08),
-    0 44px 90px -30px rgba(0, 0, 0, 0.85),
-    0 0 60px -20px rgba(232, 163, 23, 0.35);
-}
-
-@media (hover: hover) {
-  .cyl-card.is-front:hover {
-    --sweep: 0%;
-  }
+  pointer-events: none;
 }
 
 .cyl-card.is-lifted {
@@ -1626,19 +1579,70 @@ p {
   pointer-events: none;
 }
 
-.cyl-card .bento-media {
-  margin: 8px 8px 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 15px;
+.cyl-card img {
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 
+.cyl-card .bento-media {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.cyl-card .bento-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 8, 9, 0.15), transparent 35%, rgba(8, 8, 9, 0.7));
+}
+
+/* parallax: the shot drifts inside its frame as the strip moves */
+.cyl-card .bento-media img,
+.bento-card.cyl-card:hover .bento-media img {
+  object-position: center;
+  transform: translateX(var(--px, 0px)) scale(1.2);
+  transition: none;
+}
+
+.cyl-card .status-badge {
+  top: calc(var(--curve) + 8px);
+  left: 16px;
+}
+
+/* liquid-glass caption: flat element, so backdrop-filter is safe */
 .cyl-card .bento-body {
-  gap: 8px;
-  padding: 18px 20px 20px;
+  position: absolute;
+  right: 14px;
+  bottom: calc(var(--curve) + 8px);
+  left: 14px;
+  z-index: 2;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  background: rgba(22, 22, 25, 0.36);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 14px 34px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.3s var(--ease);
+}
+
+.cyl-card:hover .bento-body {
+  background-color: rgba(22, 22, 25, 0.5);
+  transform: translateY(-6px);
 }
 
 .cyl-card .bento-title-row h3 {
-  font-size: clamp(1.2rem, 1.9vw, 1.5rem);
+  font-size: clamp(1.2rem, 1.8vw, 1.55rem);
 }
 
 .cyl-card .bento-sub {
@@ -1647,34 +1651,92 @@ p {
 }
 
 .cyl-card .budget-widget {
-  margin-top: 2px;
+  margin-top: 4px;
   padding: 13px 14px;
 }
 
-.cyl-card img {
+/* --- the curved lens --- */
+.cyl-curve {
+  position: absolute;
+  left: 0;
+  z-index: 4;
+  width: 100%;
+  height: var(--curve);
+  fill: var(--bg-alt);
   pointer-events: none;
-  -webkit-user-drag: none;
 }
 
-/* --- controls (real glass: flat elements, so backdrop-filter is safe) --- */
-.cyl-status,
-.cyl-close {
-  border: 1px solid var(--glass-edge);
-  background: rgba(255, 255, 255, 0.06);
-  -webkit-backdrop-filter: blur(16px) saturate(170%);
-  backdrop-filter: blur(16px) saturate(170%);
+.cyl-curve--top {
+  top: -1px;
+}
+
+.cyl-curve--bottom {
+  bottom: -1px;
+  transform: scaleY(-1);
+}
+
+.cyl-rim {
+  fill: none;
+  stroke: rgba(232, 163, 23, 0.4);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* --- drag cursor --- */
+.cyl-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 86px;
+  height: 86px;
+  margin: -43px 0 0 -43px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 50%;
+  background: rgba(232, 163, 23, 0.16);
+  -webkit-backdrop-filter: blur(10px) saturate(170%);
+  backdrop-filter: blur(10px) saturate(170%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
-    0 10px 30px rgba(0, 0, 0, 0.3);
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 30px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 0.25s var(--ease),
+    scale 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.cyl-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 4px;
+.cyl-stage.has-cursor .cyl-cursor {
+  opacity: 1;
+  scale: 1;
+}
+
+.cyl-stage.is-dragging .cyl-cursor {
+  scale: 0.78;
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .cyl-cursor {
+    display: none;
+  }
+}
+
+.cyl-hint {
+  margin-top: 18px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
 }
 
 .cyl-close {
@@ -1682,7 +1744,13 @@ p {
   place-items: center;
   width: 46px;
   height: 46px;
+  border: 1px solid var(--glass-edge);
   border-radius: 50%;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 10px 30px rgba(0, 0, 0, 0.3);
   color: var(--text);
   transition:
     transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -1708,40 +1776,6 @@ p {
 .cyl-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-
-.cyl-status {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 220px;
-  justify-content: center;
-  padding: 11px 20px;
-  border-radius: 999px;
-  font-size: 0.86rem;
-}
-
-.cyl-count {
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  letter-spacing: 0.12em;
-}
-
-.cyl-status strong {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.cyl-hint {
-  margin-top: 12px;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
 }
 
 /* --- expanded project --- */
@@ -1858,22 +1892,17 @@ p {
   padding-top: clamp(28px, 5vw, 46px);
 }
 
+@media (max-width: 920px) {
+  .cyl {
+    --cw: 46vw;
+  }
+}
+
 @media (max-width: 560px) {
   .cyl {
-    --cw: min(80vw, 340px);
-    --ch: calc(var(--cw) * 0.86);
-  }
-
-  .cyl-stage {
-    perspective: 900px;
-    height: calc(var(--ch) + 60px);
-  }
-
-  .cyl-status {
-    min-width: 0;
-    flex: 1;
-    max-width: 220px;
-    padding: 10px 14px;
+    --cw: 80vw;
+    --ch: clamp(420px, calc(var(--cw) * 1.4), 540px);
+    --curve: 30px;
   }
 
   .cyl-panel {
@@ -1883,8 +1912,9 @@ p {
 
 @media (prefers-reduced-transparency: reduce) {
   .cyl-panel,
-  .cyl-status,
-  .cyl-close {
+  .cyl-close,
+  .cyl-card .bento-body,
+  .cyl-cursor {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: var(--surface-2);

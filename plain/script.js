@@ -361,7 +361,7 @@
   }
 
   /* -------------------------------------------------------
-     Projects: 3D cylinder carousel + expanding dialog
+     Projects: curved drag slider + expanding dialog
      ------------------------------------------------------- */
   const cylinder = doc.querySelector("[data-cyl]");
   const cylModal = doc.getElementById("project-dialog");
@@ -370,37 +370,33 @@
     const section = cylinder.closest("section");
     const scene = cylinder.querySelector(".cyl-scene");
     const stage = cylinder.querySelector(".cyl-stage");
-    const ring = cylinder.querySelector(".cyl-ring");
-    const cards = Array.from(ring.querySelectorAll(".cyl-card"));
-    const countEl = cylinder.querySelector("[data-cyl-count]");
-    const titleEl = cylinder.querySelector("[data-cyl-title]");
+    const cards = Array.from(cylinder.querySelectorAll(".cyl-card"));
+    const cursor = cylinder.querySelector(".cyl-cursor");
+    const statusEl = cylinder.querySelector("[data-cyl-status]");
     const panel = cylModal.querySelector(".cyl-panel");
     const content = cylModal.querySelector(".cyl-panel-content");
     const closeButton = cylModal.querySelector(".cyl-close");
     const total = cards.length;
-    const step = 360 / total;
     const easeOut = "cubic-bezier(0.2, 0.8, 0.2, 1)";
     const mod = (value, m) => ((value % m) + m) % m;
-    const wrapDeg = (deg) => mod(deg + 180, 360) - 180;
-    const pad = (value) => String(value).padStart(2, "0");
+    // nearest signed distance round the loop, in cards
+    const wrapIdx = (d) => mod(d + total / 2, total) - total / 2;
 
-    let radius = 0;
     let cardWidth = 0;
-    let angle = 0; // current ring rotation (deg)
-    let target = 0; // where the spring is heading
+    let pos = 0; // which card sits in the centre (fractional while moving)
+    let target = 0;
     let index = 0;
     let frontIndex = -1;
     let frame = 0;
     let lastTime = 0;
     let drag = null;
     let suppressClick = false;
-    let hoverCard = -1;
-    let lift = 0;
     let wheelAcc = 0;
     let wheelLock = 0;
     let openIndex = -1;
     let animating = false;
     let background = [];
+    const cur = { x: 0, y: 0, tx: 0, ty: 0, on: false };
 
     cards.forEach((card, i) => {
       const heading = card.querySelector("h3");
@@ -418,44 +414,40 @@
       if (frontIndex >= 0) cards[frontIndex].classList.remove("is-front");
       frontIndex = i;
       cards[i].classList.add("is-front");
-      if (countEl) countEl.textContent = `${pad(i + 1)} / ${pad(total)}`;
-      if (titleEl) titleEl.textContent = cards[i].dataset.title;
+      if (statusEl) statusEl.textContent = `Project ${i + 1} of ${total}: ${cards[i].dataset.title}`;
     }
 
     function render() {
-      ring.style.transform = `translateZ(${-radius}px) rotateY(${angle.toFixed(3)}deg)`;
-      let nearest = 0;
-      let best = Infinity;
+      const centre = stage.clientWidth / 2 - cardWidth / 2;
       cards.forEach((card, i) => {
-        const rel = Math.abs(wrapDeg(i * step + angle));
-        if (rel < best) {
-          best = rel;
-          nearest = i;
-        }
-        const z = radius + (i === hoverCard ? lift : 0);
-        card.style.transform = `rotateY(${i * step}deg) translateZ(${z.toFixed(2)}px)`;
-        card.style.setProperty("--shade", (Math.min(rel / 150, 1) * 0.7).toFixed(3));
-        // cards turned away fade out so their mirrored faces stay quiet
-        card.style.opacity = rel > 95 ? Math.max(0.25, 1 - (rel - 95) / 110).toFixed(3) : "";
-        card.style.pointerEvents = rel > 100 ? "none" : "";
+        const d = wrapIdx(i - pos);
+        card.style.transform = `translate3d(${(centre + d * cardWidth).toFixed(2)}px, 0, 0)`;
+        card.style.setProperty("--px", `${(-d * cardWidth * 0.12).toFixed(1)}px`);
+        card.style.setProperty("--shade", (Math.min(Math.abs(d), 1.5) * 0.24).toFixed(3));
       });
+      const nearest = mod(Math.round(pos), total);
       if (nearest !== frontIndex) setFront(nearest);
+      if (cur.on) cursor.style.transform = `translate3d(${cur.x.toFixed(1)}px, ${cur.y.toFixed(1)}px, 0)`;
     }
 
     function tick(now) {
       const dt = Math.min(now - (lastTime || now), 64);
       lastTime = now;
-      const k = reduceMotion.matches ? 1 : 1 - Math.exp(-dt / 115);
-      const liftTarget = hoverCard >= 0 && !drag ? 22 : 0;
-      if (!drag) angle += (target - angle) * k;
-      lift += (liftTarget - lift) * k;
+      const instant = reduceMotion.matches;
+      const k = instant ? 1 : 1 - Math.exp(-dt / 110);
+      const kc = instant ? 1 : 1 - Math.exp(-dt / 55);
+      if (!drag) pos += (target - pos) * k;
+      cur.x += (cur.tx - cur.x) * kc;
+      cur.y += (cur.ty - cur.y) * kc;
       render();
 
       const settled =
-        !drag && Math.abs(target - angle) < 0.02 && Math.abs(liftTarget - lift) < 0.05;
+        !drag &&
+        Math.abs(target - pos) < 0.0005 &&
+        Math.abs(cur.tx - cur.x) < 0.3 &&
+        Math.abs(cur.ty - cur.y) < 0.3;
       if (settled) {
-        angle = target;
-        lift = liftTarget;
+        pos = target;
         render();
         frame = 0;
         lastTime = 0;
@@ -470,16 +462,35 @@
 
     function goTo(i) {
       index = mod(i, total);
-      // shortest way round, so 05 -> 01 rotates one step, not four
-      target += wrapDeg(-index * step - target);
+      target += wrapIdx(index - mod(target, total)); // shortest way round
       kick();
     }
 
     function measure() {
-      cardWidth = ring.offsetWidth;
-      radius = Math.round((cardWidth / 2 / Math.tan(Math.PI / total)) * 1.16 + 12);
+      cardWidth = cards[0].offsetWidth + parseFloat(getComputedStyle(cards[0]).marginLeft) * 2;
       render();
     }
+
+    /* --- glass drag cursor --- */
+    function moveCursor(event) {
+      if (event.pointerType !== "mouse") return;
+      const rect = stage.getBoundingClientRect();
+      cur.tx = event.clientX - rect.left;
+      cur.ty = event.clientY - rect.top;
+      if (!cur.on) {
+        cur.on = true;
+        cur.x = cur.tx;
+        cur.y = cur.ty;
+        stage.classList.add("has-cursor");
+      }
+      kick();
+    }
+
+    stage.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "mouse" || drag) return;
+      cur.on = false;
+      stage.classList.remove("has-cursor");
+    });
 
     /* --- drag / swipe with inertia --- */
     stage.addEventListener("pointerdown", (event) => {
@@ -488,7 +499,7 @@
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
-        start: angle,
+        start: pos,
         moved: false,
         lastX: event.clientX,
         lastT: event.timeStamp,
@@ -497,26 +508,27 @@
     });
 
     stage.addEventListener("pointermove", (event) => {
+      moveCursor(event);
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x;
 
       if (!drag.moved) {
         if (Math.abs(dx) < 6) return;
-        // a mostly vertical gesture is a page scroll, not a spin
+        // a mostly vertical gesture is a page scroll, not a drag
         if (Math.abs(event.clientY - drag.y) > Math.abs(dx)) {
           drag = null;
           return;
         }
         drag.moved = true;
-        drag.start = angle;
+        drag.start = pos;
         drag.x = event.clientX;
-        target = angle;
+        target = pos;
         stage.setPointerCapture(event.pointerId);
         stage.classList.add("is-dragging");
         kick();
       }
 
-      angle = drag.start + (event.clientX - drag.x) * (step / (cardWidth * 1.1));
+      pos = drag.start - (event.clientX - drag.x) / cardWidth;
       const dt = event.timeStamp - drag.lastT;
       if (dt > 0) drag.v = 0.75 * ((event.clientX - drag.lastX) / dt) + 0.25 * drag.v;
       drag.lastX = event.clientX;
@@ -527,10 +539,8 @@
       if (!drag || event.pointerId !== drag.id) return;
       if (drag.moved) {
         // glide on the release velocity, then settle on the nearest card
-        const glide = drag.v * 240 * (step / (cardWidth * 1.1));
-        const projected = angle + glide;
-        target = Math.round(projected / step) * step;
-        index = mod(Math.round(-target / step), total);
+        target = Math.round(pos - (drag.v * 260) / cardWidth);
+        index = mod(target, total);
         stage.classList.remove("is-dragging");
         suppressClick = true;
         window.setTimeout(() => {
@@ -571,43 +581,17 @@
       event.preventDefault();
     });
 
-    ring.addEventListener("click", (event) => {
+    stage.addEventListener("click", (event) => {
       if (suppressClick) return;
       const card = event.target.closest(".cyl-card");
       if (card) openProject(cards.indexOf(card));
     });
 
-    /* --- hover: specular follows the pointer, front card lifts --- */
-    cards.forEach((card, i) => {
-      card.addEventListener("pointermove", (event) => {
-        if (event.pointerType !== "mouse" || drag) return;
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
-        card.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
-        const next = i === frontIndex ? i : -1;
-        if (next !== hoverCard) {
-          hoverCard = next;
-          kick();
-        }
-      });
-      card.addEventListener("pointerleave", () => {
-        if (hoverCard !== i) return;
-        hoverCard = -1;
-        kick();
-      });
-    });
-
-    /* --- expand: FLIP from the card's projected box into the dialog --- */
-    function flipFrom(from, to, card, rel) {
-      // getBoundingClientRect is the projected box: height carries the
-      // perspective scale, width is also foreshortened by the rotation,
-      // which rotateY() below reproduces, so rebuild width from height.
-      const scale = from.height / card.offsetHeight;
+    /* --- expand: FLIP from the card's box into the dialog --- */
+    function flipFrom(from, to) {
       const dx = from.left + from.width / 2 - (to.left + to.width / 2);
       const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-      const sx = (card.offsetWidth * scale) / to.width;
-      const sy = from.height / to.height;
-      return `translate(${dx}px, ${dy}px) perspective(1200px) rotateY(${rel}deg) scale(${sx}, ${sy})`;
+      return `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`;
     }
 
     function setBackgroundInert(on) {
@@ -625,9 +609,8 @@
       if (i < 0 || openIndex >= 0 || animating) return;
       const card = cards[i];
       const from = card.getBoundingClientRect();
-      const rel = wrapDeg(i * step + angle);
       openIndex = i;
-      goTo(i); // turns behind the dialog, so closing lands on the front slot
+      goTo(i); // slides it to the centre behind the dialog, where closing lands
 
       const detail = card.cloneNode(true);
       detail.className = card.classList.contains("bento-balancio") ? "cyl-detail is-balancio" : "cyl-detail";
@@ -663,7 +646,7 @@
       const lifted = window.setTimeout(() => card.classList.add("is-lifted"), 90);
       const flight = panel.animate(
         [
-          { transform: flipFrom(from, to, card, rel), opacity: 0, offset: 0 },
+          { transform: flipFrom(from, to), opacity: 0, offset: 0 },
           { opacity: 1, offset: 0.18 },
           { transform: "none", opacity: 1, offset: 1 },
         ],
@@ -708,15 +691,15 @@
 
       if (reduceMotion.matches) {
         section.classList.remove("is-expanded");
-        angle = target;
+        pos = target;
         render();
         finish();
         return;
       }
 
-      // Land where the card will be once the carousel has come forward:
+      // Land where the card will be once the slider has come forward:
       // measure with the recede switched off, then let it transition back.
-      angle = target;
+      pos = target;
       render();
       scene.style.transition = "none";
       section.classList.remove("is-expanded");
@@ -734,7 +717,7 @@
         [
           { transform: "none", opacity: 1, offset: 0 },
           { opacity: 1, offset: 0.62 },
-          { transform: flipFrom(landing, from, card, 0), opacity: 0, offset: 1 },
+          { transform: flipFrom(landing, from), opacity: 0, offset: 1 },
         ],
         { duration: 560, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }
       );

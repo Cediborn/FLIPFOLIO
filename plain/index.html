@@ -404,10 +404,10 @@
                 class="cyl-stage"
                 role="region"
                 aria-roledescription="carousel"
-                aria-label="Projects. Drag to spin, or use the left and right arrow keys."
+                aria-label="Projects. Drag to browse, or use the left and right arrow keys."
                 tabindex="0"
               >
-                <div class="cyl-ring">
+                <div class="cyl-track">
                   <!-- BLACKOUT -->
                   <article class="bento-card bento-featured cyl-card">
                     <div class="bento-media">
@@ -743,16 +743,21 @@
                     </div>
                   </article>
                 </div>
+
+                <svg class="cyl-curve cyl-curve--top" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M0 0H100V2Q50 18 0 2Z" />
+                  <path class="cyl-rim" d="M0 2Q50 18 100 2" />
+                </svg>
+                <svg class="cyl-curve cyl-curve--bottom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M0 0H100V2Q50 18 0 2Z" />
+                  <path class="cyl-rim" d="M0 2Q50 18 100 2" />
+                </svg>
+                <div class="cyl-cursor" aria-hidden="true"><span>Drag</span></div>
               </div>
             </div>
 
-            <div class="cyl-controls">
-              <p class="cyl-status" aria-live="polite">
-                <span class="cyl-count" data-cyl-count>01 / 05</span>
-                <strong data-cyl-title>BLACKOUT</strong>
-              </p>
-            </div>
-            <p class="cyl-hint">Grab &amp; drag to spin &middot; click a project to open it</p>
+            <p class="sr-only" aria-live="polite" data-cyl-status></p>
+            <p class="cyl-hint">Grab &amp; drag to browse &middot; click a project to open it</p>
           </div>
 
           <p class="bento-more reveal">
