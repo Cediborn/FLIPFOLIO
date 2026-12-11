@@ -807,6 +807,257 @@
   if (year) year.textContent = String(new Date().getFullYear());
 
   /* -------------------------------------------------------
+     Particle emblem (contact)
+     The supplied emblem SVG is sampled into gold and ivory
+     particles. The cursor (or a finger) scatters them; springs
+     pull them home. At rest the crisp <img> is shown again and
+     the loop stops, so the rebuilt logo is the original file.
+     ------------------------------------------------------- */
+  const emblem = doc.querySelector("[data-emblem]");
+  const emblemImg = emblem && emblem.querySelector("img");
+
+  if (emblem && emblemImg && "IntersectionObserver" in window) {
+    const GOLD = "#C5A46D";
+    const IVORY = "#E9E5DC";
+    const PAD = 0.7; // free space round the emblem for scattered particles, in emblem widths
+    const canvas = doc.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const source = new Image();
+    const ptr = { x: 0, y: 0, vx: 0, vy: 0, on: false, touch: false, boost: 0 };
+    let n = 0;
+    let hx, hy, px, py, vx, vy, seed, tone;
+    let cell = 1;
+    let dpr = 1;
+    let dirty = true;
+    let broken = false;
+    let live = false;
+    let raf = 0;
+    let time = 0;
+
+    function build() {
+      const w = emblem.clientWidth;
+      const h = emblem.clientHeight;
+      if (!w || !h || !ctx || !source.naturalWidth) return false;
+
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ew = Math.round(w * dpr);
+      const eh = Math.round(h * dpr);
+      const pad = Math.round(w * PAD * dpr);
+      canvas.width = ew + pad * 2;
+      canvas.height = eh + pad * 2;
+      canvas.style.left = canvas.style.top = `${-pad / dpr}px`;
+      canvas.style.width = `${canvas.width / dpr}px`;
+      canvas.style.height = `${canvas.height / dpr}px`;
+
+      const off = doc.createElement("canvas");
+      off.width = ew;
+      off.height = eh;
+      const octx = off.getContext("2d", { willReadFrequently: true });
+      octx.drawImage(source, 0, 0, ew, eh);
+      const data = octx.getImageData(0, 0, ew, eh).data;
+
+      // cell size that keeps the count near 9k whatever the screen
+      let solid = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 127) solid++;
+      cell = Math.max(Math.round(1.5 * dpr), Math.ceil(Math.sqrt(solid / 9000)));
+
+      const homes = [];
+      for (let y = 0; y < eh; y += cell) {
+        for (let x = 0; x < ew; x += cell) {
+          const sx = Math.min(x + (cell >> 1), ew - 1);
+          const sy = Math.min(y + (cell >> 1), eh - 1);
+          const i = (sy * ew + sx) * 4;
+          if (data[i + 3] < 128) continue;
+          // gold #C5A46D averages 157, ivory #E9E5DC 229
+          homes.push(x + pad, y + pad, (data[i] + data[i + 1] + data[i + 2]) / 3 > 195 ? 1 : 0);
+        }
+      }
+
+      n = homes.length / 3;
+      hx = new Float32Array(n);
+      hy = new Float32Array(n);
+      px = new Float32Array(n);
+      py = new Float32Array(n);
+      vx = new Float32Array(n);
+      vy = new Float32Array(n);
+      seed = new Float32Array(n);
+      tone = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        hx[i] = px[i] = homes[i * 3];
+        hy[i] = py[i] = homes[i * 3 + 1];
+        tone[i] = homes[i * 3 + 2];
+        seed[i] = Math.random();
+      }
+      if (!canvas.parentNode) emblem.appendChild(canvas);
+      dirty = false;
+      return n > 0;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let t = 0; t < 2; t++) {
+        ctx.fillStyle = t ? IVORY : GOLD;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          if (tone[i] !== t) continue;
+          // loose particles thin out to dust so the shape still reads
+          const away = Math.abs(px[i] - hx[i]) + Math.abs(py[i] - hy[i]);
+          const s = away > cell * 3 ? cell * (0.45 + 0.4 * seed[i]) : cell;
+          ctx.rect(px[i], py[i], s, s);
+        }
+        ctx.fill();
+      }
+    }
+
+    function frame() {
+      raf = 0;
+      time += 1;
+      const rect = canvas.getBoundingClientRect();
+      const lx = (ptr.x - rect.left) * dpr;
+      const ly = (ptr.y - rect.top) * dpr;
+      const reach = emblem.clientWidth * dpr * 0.46;
+      const force = 2.1 * dpr * (1 + ptr.boost * 3);
+      const drag = 0.035;
+      const pvx = ptr.vx * dpr;
+      const pvy = ptr.vy * dpr;
+      ptr.vx *= 0.7;
+      ptr.vy *= 0.7;
+      ptr.boost *= 0.88;
+      let energy = 0;
+
+      for (let i = 0; i < n; i++) {
+        const s = seed[i];
+        let ax = 0;
+        let ay = 0;
+
+        // a tap lifts before the first frame, so its burst outlives the touch
+        if (ptr.on || ptr.boost > 0.05) {
+          const dx = px[i] - lx;
+          const dy = py[i] - ly;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < reach * reach) {
+            const d = Math.sqrt(d2) || 1;
+            let f = 1 - d / reach;
+            f = f * f * force * (0.5 + s);
+            // push out, curl half one way and half the other, and drag with the cursor
+            const curl = (s > 0.5 ? 0.45 : -0.45) * f;
+            ax += (dx / d) * f - (dy / d) * curl + pvx * f * drag;
+            ay += (dy / d) * f + (dx / d) * curl + pvy * f * drag;
+          }
+        }
+
+        const ox = hx[i] - px[i];
+        const oy = hy[i] - py[i];
+        const k = 0.008 + s * 0.022; // uneven springs make the rebuild ripple, not snap
+        ax += ox * k + Math.sin(time * 0.07 + s * 40) * Math.min(Math.abs(ox) + Math.abs(oy), 30) * 0.004;
+        ay += oy * k + Math.cos(time * 0.06 + s * 30) * Math.min(Math.abs(ox) + Math.abs(oy), 30) * 0.004;
+
+        vx[i] = (vx[i] + ax) * 0.87;
+        vy[i] = (vy[i] + ay) * 0.87;
+        px[i] += vx[i];
+        py[i] += vy[i];
+        energy += Math.abs(vx[i]) + Math.abs(vy[i]) + Math.abs(ox) + Math.abs(oy);
+      }
+
+      draw();
+
+      if (!ptr.on && ptr.boost < 0.05 && energy / n < 0.04 * dpr) {
+        hx.forEach((x, i) => {
+          px[i] = x;
+          py[i] = hy[i];
+          vx[i] = vy[i] = 0;
+        });
+        draw();
+        live = false;
+        emblem.classList.remove("is-live");
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    function wake() {
+      if (broken || reduceMotion.matches) return;
+      if (!live) {
+        try {
+          if (dirty && !build()) return;
+        } catch (err) {
+          broken = true; // e.g. canvas blocked: the static <img> simply stays
+          return;
+        }
+        draw();
+        live = true;
+        emblem.classList.add("is-live");
+      }
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+
+    function track(event) {
+      if (event.pointerType === "touch" && !ptr.touch) return;
+      ptr.vx = event.clientX - ptr.x;
+      ptr.vy = event.clientY - ptr.y;
+      ptr.x = event.clientX;
+      ptr.y = event.clientY;
+      const r = canvas.parentNode ? canvas.getBoundingClientRect() : emblem.getBoundingClientRect();
+      ptr.on = ptr.x > r.left && ptr.x < r.right && ptr.y > r.top && ptr.y < r.bottom;
+      if (ptr.on) wake();
+    }
+
+    function press(event) {
+      if (event.pointerType !== "touch") return;
+      ptr.touch = true;
+      ptr.boost = 1; // a tap is brief, so it lands as one burst
+      ptr.x = event.clientX;
+      ptr.y = event.clientY;
+      ptr.vx = ptr.vy = 0;
+      ptr.on = true;
+      wake();
+    }
+
+    function release(event) {
+      if (event.type === "pointerup" || event.type === "pointercancel") {
+        if (event.pointerType !== "touch") return;
+        ptr.touch = false;
+      }
+      ptr.on = false;
+    }
+
+    // Only listen while the contact section is near the viewport.
+    let listening = false;
+    function listen(on) {
+      if (on === listening) return;
+      listening = on;
+      const method = on ? "addEventListener" : "removeEventListener";
+      window[method]("pointermove", track, { passive: true });
+      window[method]("pointerup", release, { passive: true });
+      window[method]("pointercancel", release, { passive: true });
+      window[method]("blur", release);
+      root[method]("pointerleave", release);
+      emblem[method]("pointerdown", press, { passive: true });
+      if (!on) ptr.on = ptr.touch = false;
+    }
+
+    new IntersectionObserver(
+      (entries) => listen(entries[0].isIntersecting),
+      { rootMargin: "200px 0px" }
+    ).observe(emblem);
+
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => {
+        dirty = true;
+        if (live) {
+          live = false;
+          wake();
+        }
+      }).observe(emblem);
+    }
+
+    source.addEventListener("load", () => {
+      dirty = true;
+    });
+    source.src = emblemImg.currentSrc || emblemImg.src;
+  }
+
+  /* -------------------------------------------------------
      Re-evaluate motion preferences
      ------------------------------------------------------- */
   const handleMotionChange = () => {

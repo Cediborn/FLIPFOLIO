@@ -366,13 +366,15 @@ p {
   letter-spacing: 0.16em;
 }
 
-.brand-mark {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 14px rgba(232, 163, 23, 0.6);
-  transform: rotate(45deg);
+/* Official CEDIBORN files, sized by height only so the proportions never change. */
+.brand-logo {
+  width: auto;
+  height: 40px; /* 140px wide: the lockup's digital minimum */
+}
+
+.brand-wordmark {
+  width: auto;
+  height: 22px;
 }
 
 .nav-desktop {
@@ -2530,6 +2532,38 @@ p {
   text-align: center;
 }
 
+/* Particle emblem: the <img> is the no-JS and at-rest state; script.js lays a canvas over it. */
+.emblem {
+  position: relative;
+  width: clamp(112px, 13vw, 150px);
+  aspect-ratio: 193.83 / 232.33;
+  margin-bottom: clamp(8px, 2vw, 22px);
+  touch-action: pan-y;
+}
+
+.emblem img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.35s var(--ease);
+}
+
+.emblem canvas {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+}
+
+.emblem.is-live img {
+  opacity: 0;
+  transition-duration: 0s;
+}
+
+.emblem.is-live canvas {
+  opacity: 1;
+  transition-duration: 0s;
+}
 .contact-title {
   max-width: 18ch;
   font-size: clamp(2.4rem, 6.2vw, 4.8rem);
